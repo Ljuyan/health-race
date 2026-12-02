@@ -76,6 +76,7 @@ const TEST = [
     opts:["問一個人「會不會」去做","問一個人「走到哪一階」，不同階要用不同方法","只看身邊的人怎麼想"], answer:1,
     explain:"之前的理論比較像問「會不會做」；跨理論模式把改變看成一段路，先看你走到哪一階，再對症下藥。" }
 ];
+const UNKNOWN = 9;   // 前測的「我還不知道」（算答錯）
 const VIEWS = [
   "我知道自己的習慣，現在在改變的哪一階",
   "我知道下一步可以做什麼，才能往下一階走",
@@ -150,10 +151,11 @@ const STAGES = [
   .avgrid button.sel{background:#e6ede7;border-color:var(--accent);transform:scale(1.06)}
   .wide{width:100%;margin-top:16px;font-size:20px}
   .lock{font-size:13px;color:#5d7a66;background:#e6ede7;border-radius:10px;padding:8px 10px;margin-top:8px;line-height:1.5}
-  .me-bar{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;margin-bottom:10px;color:var(--ink)}
+  .me-bar{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;margin-bottom:10px;color:var(--ink)}
+  .me-bar .me-sid{white-space:nowrap}
   .me-bar .a{font-size:30px}
   .me-bar.light{color:#fbf8f3}
-  .lvl{margin-left:auto;font-size:13px;background:var(--hi);color:var(--ink);border-radius:999px;padding:3px 10px;font-weight:800;white-space:nowrap}
+  .lvl{margin-left:auto;font-size:12px;background:var(--hi);color:var(--ink);border-radius:999px;padding:3px 10px;font-weight:800;white-space:nowrap}
   .goalline{background:#efebe5;border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.5;margin-bottom:14px;color:var(--ink)}
   .goalline b{color:#5d7a66}
   .qtext{font-size:20px;font-weight:900;line-height:1.5;margin-bottom:6px}
@@ -185,6 +187,9 @@ const STAGES = [
   .conf button.sel{background:var(--hi);border-color:#b0965f}
   .conf-lb{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
   .vq{margin-top:16px}
+  .note-ok{background:#e6ede7;color:#3f5d48;border-radius:12px;padding:12px 14px;font-size:16px;font-weight:700;line-height:1.65;margin-top:10px}
+  .note-warn{background:#f7dede;color:#9a2f2f;border:2px solid #d98c8c;border-radius:12px;padding:12px 14px;font-size:16px;font-weight:800;line-height:1.65;margin-top:10px}
+  .opt.unk{border-style:dashed;color:var(--mute);background:#f3efe8}
   .vq .vt{font-size:17px;font-weight:800;line-height:1.5}
 
   .res{max-width:440px;width:100%}
@@ -245,6 +250,7 @@ const STAGES = [
   .waiting{margin-top:1.4vh;font-size:1.1vw;opacity:.9;line-height:1.5}
   .waiting .wl{font-size:1.6vw;letter-spacing:.1em;margin-top:.4vh;word-break:break-all}
   body.noqr .qr-panel, body.secret .qr-panel{display:none}
+  body.noav #pStairs .avs{visibility:hidden}
   .secret-bar{display:none;background:#9a2f2f;color:#fff;font-weight:900;font-size:1.3vw;border-radius:12px;padding:.6vh 1vw}
   body.secret .secret-bar{display:block}
   .panel{flex:1;min-width:0;background:rgba(0,0,0,.14);border-radius:22px;position:relative;display:none}
@@ -393,6 +399,17 @@ const STAGES = [
   </div>
 </div>
 
+<!-- 測驗開始前的提醒 -->
+<div class="view" id="s-intro">
+  <div class="card">
+    <div class="me-bar"><span class="a me-av"></span><span class="me-sid"></span><span class="lvl" id="iLvl"></span></div>
+    <div style="font-size:52px;text-align:center" id="iIcon"></div>
+    <div class="qtext" style="text-align:center" id="iTitle"></div>
+    <div id="iBody"></div>
+    <button class="btn wide" id="iGo"></button>
+  </div>
+</div>
+
 <!-- 前測／後測共用畫面 -->
 <div class="view" id="s-test">
   <div class="card">
@@ -422,6 +439,7 @@ const STAGES = [
       <div class="qtext">做得好！先等一下，<br>老師講完再繼續</div>
       <div class="qhint" id="pScore"></div>
       <div class="qhint">老師開放下半場後，這個畫面會自動跳到下一關，不用重新整理。</div>
+      <div class="note-warn" style="text-align:left">⚠️ 等一下的「後測」會算成績！上課時請認真聽，下半場好好作答。</div>
     </div>
     <div class="box">
       <h3>👥 全班的狀況（即時更新）</h3>
@@ -435,7 +453,7 @@ const STAGES = [
   <div class="res">
     <div class="me-bar light"><span class="a me-av"></span><span class="me-sid"></span></div>
     <div class="card" style="max-width:none;text-align:center">
-      <div class="qtext">看看你進步多少！</div>
+      <div class="qtext" id="gTitle">看看你進步多少！</div>
       <div class="score-big">
         <div><small>上課前</small><b id="gPre"></b></div>
         <div class="arr">→</div>
@@ -517,6 +535,7 @@ const STAGES = [
     <button class="btn ghost" data-tab="pRoster" data-secret="1">名單 🔒</button>
     <span class="sp"></span>
     <button class="btn ghost" id="qrBtn">隱藏 QR Code</button>
+    <button class="btn ghost" id="avBtn">樓梯只顯示人數</button>
     <button class="btn ghost" id="switchBtn">↩ 換班級</button>
     <button class="btn ghost" id="clearBtn">清空本班作答</button>
   </div>
@@ -624,6 +643,7 @@ function hostBoot(){
   };
   $("switchBtn").onclick = () => { hostLeave(); hostClassPick(); };
   $("qrBtn").onclick = () => { const off = document.body.classList.toggle("noqr"); $("qrBtn").textContent = off ? "顯示 QR Code" : "隱藏 QR Code"; };
+  $("avBtn").onclick = () => { const off = document.body.classList.toggle("noav"); $("avBtn").textContent = off ? "樓梯顯示頭像" : "樓梯只顯示人數"; };
   $("halfBtn").onclick = () => { if(H.ref) H.ref.child("state").set({ half: H.half === 2 ? 1 : 2 }); };
   document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
     H.tab = b.dataset.tab;
@@ -778,10 +798,13 @@ function renderTest(ps){
   TEST.forEach((q, i) => {
     const r = el("div", "qrow"); r.appendChild(el("div", "qn", (i + 1) + ". " + q.short));
     const bars = el("div", "bars");
-    [["前測", rate(pre, "pre", i), "#c9c2b8"], ["後測", rate(post, "post", i), "#7f9c8c"]].forEach(([lb, v, c]) => {
+    const unk = pre.filter(p => p.pre.a && Number(p.pre.a["q" + i]) === UNKNOWN).length;
+    [["前測", rate(pre, "pre", i), "#c9c2b8", unk], ["後測", rate(post, "post", i), "#7f9c8c", null]].forEach(([lb, v, c, u]) => {
       const b = el("div", "bar2"); b.appendChild(el("span", "lb", lb));
       const tr = el("div", "tr"), fl = el("div", "fl"); fl.style.width = (v || 0) + "%"; fl.style.background = c; tr.appendChild(fl); b.appendChild(tr);
-      b.appendChild(el("span", "v", v == null ? "—" : Math.round(v) + "%")); bars.appendChild(b);
+      b.appendChild(el("span", "v", v == null ? "—" : Math.round(v) + "%"));
+      if(u != null) b.appendChild(el("span", "v", u ? "🤷" + u : ""));
+      bars.appendChild(b);
     });
     r.appendChild(bars); rows.appendChild(r);
   });
@@ -796,7 +819,7 @@ function renderTest(ps){
     r.appendChild(bars); rows.appendChild(r);
   });
   box.appendChild(rows);
-  box.appendChild(el("div", "callout", "理解題看「答對率」，💭 想法題看「平均同意程度」（滿分 5）。進步最少的那一題，最值得再講一次。"));
+  box.appendChild(el("div", "callout", "理解題看「答對率」（🤷＝前測選「我還不知道」的人數），💭 想法題看「平均同意程度」（滿分 5）。進步最少的那一題，最值得再講一次。"));
 }
 
 function renderNext(ps){
@@ -994,7 +1017,8 @@ function studentAttach(){
   S.ref.child("stats").on("value", s => { S.stats = s.val(); renderLive(); }, () => { S.stats = null; });
   S.ref.child("state").on("value", s => {
     const v = s.val(); const h = v && Number(v.half) === 2 ? 2 : 1; const changed = h !== S.half; S.half = h;
-    if(changed && S.view === "s-pause") route();          // 老師開放下半場 → 自動進入後測
+    if(changed && h === 2 && S.kind === "pre" && S.view === "s-intro" && !Object.keys((S.draft && S.draft.a) || {}).length){ S.kind = null; route(); return; }   // 還沒開始前測就到下半場 → 直接後測
+    if(changed && S.view === "s-pause"){ try{ navigator.vibrate && navigator.vibrate([200, 100, 200]); }catch(e){} route(); }   // 老師開放下半場 → 自動進入後測
   }, () => {});
 }
 function studentLeave(msg){
@@ -1013,8 +1037,8 @@ function route(){
   const me = S.me || {};
   if(!validStage(me.stage)){ showGoal(); return; }
   if(!validStage(me.guess)){ showView("s-guess"); return; }
-  if(!S.seenRes && !me.pre){ renderResult(); showView("s-res"); return; }
-  if(!me.pre){ startTest("pre"); return; }
+  if(!S.seenRes && !me.pre && !me.post){ renderResult(); showView("s-res"); return; }
+  if(!me.pre && S.half !== 2){ startTest("pre"); return; }   // 下半場才加入的同學不做前測，直接後測
   if(S.half !== 2 && !me.post){ renderPause(); showView("s-pause"); return; }
   if(!me.post){ startTest("post"); return; }
   if(!S.seenGain){ renderGain(); showView("s-gain"); return; }
@@ -1051,7 +1075,7 @@ function showQuestion(){
     route(); return;
   }
   const q = QUESTIONS[cur.id];
-  $("qGoal").textContent = getGoal();
+  $("qGoal").textContent = getGoal(); $("qGoal").parentNode.style.display = getGoal() ? "" : "none";
   $("qText").textContent = q.text; $("qHint").textContent = q.hint;
   const box = $("qOpts"); box.innerHTML = "";
   q.opts.forEach((o, i) => {
@@ -1088,45 +1112,77 @@ function renderResult(){
   fillPct($("rPct"), st, my);
   let top = 0, mx = -1; for(let s = 1; s <= 5; s++) if(st.c[s] > mx){ mx = st.c[s]; top = s; }
   const g = validStage(S.me.guess);
-  $("rGuess").textContent = "你猜最多人在第 " + g + " 階，目前最多人在第 " + top + " 階 " + STAGES[top].name + "　" + (g === top ? "🎯 猜對了！" : "（人數還會變，繼續看！）");
+  $("rGuess").textContent = st.done < 5
+    ? "你猜最多人在第 " + g + " 階。現在才 " + st.done + " 個人做完，等大家都做完，老師會在投影幕揭曉答案！"
+    : "你猜最多人在第 " + g + " 階，目前最多人在第 " + top + " 階 " + STAGES[top].name + "　" + (g === top ? "🎯 目前猜對！" : "（人數還會變，等老師揭曉！）");
   fillMini($("rMini"), st, my);
 }
 function renderPause(){
   const my = validStage(S.me.stage), st = classStats(), sc = scoreOf(S.me.pre);
-  $("pScore").textContent = "上課前的小測驗你答對 " + sc + " / " + NT + " 題。答案上完課再揭曉！";
+  let unk = 0; for(let i = 0; i < NT; i++) if(Number((S.me.pre.a || {})["q" + i]) === UNKNOWN) unk++;
+  $("pScore").textContent = "上課前的小測驗你答對 " + sc + " / " + NT + " 題" + (unk ? "，有 " + unk + " 題選了「我還不知道」——很誠實！上完課你就會了。" : "。答案上完課再揭曉！");
   fillPct($("pPct"), st, my); fillMini($("pMini"), st, my);
 }
 
 /* ─── 前測／後測 ─── */
+/* 每位學生的題目順序、選項順序都不一樣（用學生自己的 uid 當種子，重新整理也不會變） */
+function seeded(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
+function shuffled(n, key){ const a = [...Array(n).keys()], r = seeded(key); for(let i = n - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function qOrder(kind){ return shuffled(NT, S.uid + "|order|" + kind); }
+function optOrder(kind, i){ return TEST[i].opts === STAGE_OPTS ? [0,1,2,3,4] : shuffled(TEST[i].opts.length, S.uid + "|opt|" + kind + "|" + i); }
 function startTest(kind){
   if(S.kind !== kind){
     S.kind = kind;
     S.draft = lsGet(sk("draft_" + kind)) || { a:{}, v:{} };
     S.answered = false;
   }
+  if(!lsGet(sk("intro_" + kind))){ showIntro(kind); return; }
   showTestItem();
 }
+function showIntro(kind){
+  const pre = kind === "pre", b = $("iBody"); b.innerHTML = "";
+  $("iLvl").textContent = pre ? "上半場｜小測驗" : "下半場｜再挑戰一次";
+  $("iIcon").textContent = pre ? "✏️" : "🎯";
+  $("iTitle").textContent = pre ? "上課前，先試試看你懂多少" : "上完課了，再挑戰一次！";
+  if(pre){
+    b.appendChild(el("div", "note-ok", "這個前測不是考試，不算成績。不會的題目，請選「🤷 我還不知道」，不要用猜的。上完課再看看你學會多少！"));
+    b.appendChild(el("div", "note-warn", "⚠️ 下半場的「後測」會算成績，所以等一下上課請認真聽！"));
+    $("iGo").textContent = "我知道了，開始 ▶";
+  }else{
+    b.appendChild(el("div", "note-warn", "⚠️ 這次的後測會算成績！請一題一題看清楚、好好作答。"));
+    b.appendChild(el("div", "note-ok", "題目跟上課前一樣，每題答完會馬上告訴你對不對，還有解說。"));
+    $("iGo").textContent = "我準備好了，開始 ▶";
+  }
+  $("iGo").onclick = () => { lsSet(sk("intro_" + kind), true); showTestItem(); };
+  showView("s-intro");
+}
 function saveDraft(){ lsSet(sk("draft_" + S.kind), S.draft); }
-function testIndex(){ let i = 0; while(i < NT && S.draft.a["q" + i] != null) i++; return i; }
+function testPos(){ const o = qOrder(S.kind); let p = 0; while(p < NT && S.draft.a["q" + o[p]] != null) p++; return p; }
 function showTestItem(){
   const kind = S.kind, isPost = kind === "post";
   $("tLvl").textContent = isPost ? "下半場｜再挑戰一次" : "上半場｜小測驗";
   $("tMsg").textContent = "";
-  let i = S.answered ? S.ti : testIndex();
+  const order = qOrder(kind), pos = S.answered ? S.tp : testPos();
   const total = NT + 1;
-  if(i < NT){
-    S.ti = i;
+  if(pos < NT){
+    const i = order[pos];
+    S.ti = i; S.tp = pos;
     const q = TEST[i];
-    $("tProg").textContent = "第 " + (i + 1) + " / " + NT + " 題" + (isPost ? "" : "　｜　答案上完課再揭曉");
-    $("tBar").style.width = (i / total * 100) + "%";
+    $("tProg").textContent = "第 " + (pos + 1) + " / " + NT + " 題" + (isPost ? "　｜　⚠️ 會算成績，請好好作答" : "　｜　不算成績，不會就選「我還不知道」");
+    $("tBar").style.width = (pos / total * 100) + "%";
     $("tQ").style.display = ""; $("tV").style.display = "none";
     $("tWho").textContent = q.who; $("tText").textContent = q.text;
     const box = $("tOpts"); box.innerHTML = ""; $("tFb").innerHTML = ""; $("tNext").style.display = "none";
-    q.opts.forEach((o, k) => {
-      const b = el("button", "opt", o); b.type = "button";
+    optOrder(kind, i).forEach(k => {
+      const b = el("button", "opt", q.opts[k]); b.type = "button"; b.dataset.k = k;
       b.onclick = () => answerTest(i, k);
       box.appendChild(b);
     });
+    if(!isPost){
+      const u = el("button", "opt unk", "🤷 我還不知道"); u.type = "button"; u.dataset.k = UNKNOWN;
+      u.onclick = () => answerTest(i, UNKNOWN); box.appendChild(u);
+    }
     if(S.answered) markAnswer(i, Number(S.draft.a["q" + i]));
   }else{
     $("tProg").textContent = "最後 3 題：我的想法";
@@ -1160,9 +1216,10 @@ function answerTest(i, k){
 function markAnswer(i, k){
   const q = TEST[i], ok = k === q.answer, btns = $("tOpts").children;
   for(let x = 0; x < btns.length; x++){
+    const kk = Number(btns[x].dataset.k);
     btns[x].disabled = true;
-    if(x === q.answer) btns[x].classList.add("right");
-    else if(x === k) btns[x].classList.add("wrong");
+    if(kk === q.answer) btns[x].classList.add("right");
+    else if(kk === k) btns[x].classList.add("wrong");
     else btns[x].classList.add("dim");
   }
   const fb = el("div", "fb " + (ok ? "ok" : "ng"));
@@ -1173,7 +1230,7 @@ function markAnswer(i, k){
 }
 function testNext(){
   if(S.answered){ S.answered = false; showTestItem(); return; }
-  if(testIndex() < NT) return;
+  if(testPos() < NT) return;
   for(let j = 0; j < NV; j++) if(!(S.draft.v["v" + j] >= 1)) return;
   const kind = S.kind, payload = { a:S.draft.a, v:S.draft.v, score:scoreOf(S.draft), at:TS };
   $("tNext").disabled = true; $("tMsg").textContent = "交卷中…";
@@ -1187,8 +1244,9 @@ function testNext(){
   });
 }
 function renderGain(){
-  const a = scoreOf(S.me.pre), b = scoreOf(S.me.post), m = mastery(b);
-  $("gPre").textContent = a + " 題"; $("gPost").textContent = b + " 題";
+  const hasPre = !!S.me.pre, a = hasPre ? scoreOf(S.me.pre) : null, b = scoreOf(S.me.post), m = mastery(b);
+  $("gPre").textContent = hasPre ? a + " 題" : "—"; $("gPost").textContent = b + " 題";
+  $("gTitle").textContent = !hasPre ? "你答對了 " + b + " / " + NT + " 題" + (b >= 5 ? "！" : "，看看下面的複習重點") : b > a ? "你進步了 " + (b - a) + " 題！🎉" : b === a ? (b >= 7 ? "上課前後都很厲害！" : "跟上課前一樣，再看一下複習重點") : "這次比上課前少了 " + (a - b) + " 題，沒關係，看看下面的複習重點";
   $("gMastery").textContent = m[0]; $("gMastery").className = "mastery " + m[1];
   const wrong = {}; TEST.forEach((q, i) => { if(Number(S.me.post.a["q" + i]) !== q.answer) wrong[q.topic] = true; });
   const tips = $("gTips"); tips.innerHTML = "";
@@ -1197,13 +1255,13 @@ function renderGain(){
   const gv = $("gViews"); gv.innerHTML = "";
   VIEWS.forEach((v, j) => {
     const r = el("div", "vrow"); r.appendChild(el("span", "", v));
-    r.appendChild(el("b", "", (S.me.pre.v["v" + j] || "—") + " → " + (S.me.post.v["v" + j] || "—"))); gv.appendChild(r);
+    r.appendChild(el("b", "", (hasPre ? (S.me.pre.v["v" + j] || "—") : "—") + " → " + (S.me.post.v["v" + j] || "—"))); gv.appendChild(r);
   });
 }
 
 function showNext(){
   const my = validStage(S.me.stage), St = STAGES[my];
-  document.querySelectorAll(".goal-text").forEach(e => e.textContent = getGoal());
+  document.querySelectorAll(".goal-text").forEach(e => e.textContent = getGoal() || "（這支手機沒有記錄）");
   $("nStage").textContent = "第 " + my + " 階 " + St.name;
   $("nTitle").textContent = my < 5 ? "想前進到第 " + (my + 1) + " 階「" + STAGES[my + 1].name + "」，你想先試哪一個？" : "想一直維持下去，你想先試哪一個？";
   S.pickNext = S.me.next != null ? Number(S.me.next) : null; S.pickConf = S.me.conf || null;
@@ -1231,7 +1289,7 @@ function submitNext(){
 function renderFinal(){
   const me = S.me, my = validStage(me.stage); if(!my) return;
   $("fStage").textContent = "第 " + my + " 階 " + STAGES[my].name;
-  $("fScore").textContent = scoreOf(me.pre) + " → " + scoreOf(me.post) + " 題";
+  $("fScore").textContent = (me.pre ? scoreOf(me.pre) + " → " : "") + scoreOf(me.post) + " 題";
   $("fStep").textContent = "🪜 我的下一步：" + (STAGES[my].tips[Number(me.next)] || "") + "（信心 " + me.conf + " / 5）";
 }
 function renderLive(){
