@@ -145,6 +145,10 @@ const STAGES = [
        border:2px solid #ddd6cc;background:var(--paper);color:var(--ink);outline:none}
   input.sid{letter-spacing:.12em;font-weight:800}
   select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+  #moveBtn{background:#d9622b;color:#fff;font-size:20px;padding:1em 1em;line-height:1.4;border:3px solid #fff3c4;
+           box-shadow:0 4px 0 #9c4318;animation:mvpulse 1.4s ease-in-out infinite}
+  #moveBtn:disabled{animation:none}
+  @keyframes mvpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
   .redwarn{margin-top:10px;background:#f7dede;color:#9a2f2f;border:2px solid #d98c8c;border-radius:12px;padding:10px 12px;font-size:15px;font-weight:800;line-height:1.55}
   .avgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:200px;overflow-y:auto;padding:4px;border-radius:12px;background:#efebe5}
   .avgrid button{font-size:25px;aspect-ratio:1;border-radius:12px;background:var(--paper);border:3px solid transparent}
@@ -350,7 +354,7 @@ const STAGES = [
     <div class="avgrid" id="avGrid"></div>
     <button class="btn wide" id="joinBtn" disabled>開始</button>
     <div class="msg" id="joinMsg"></div>
-    <button class="btn wide ghost" id="moveBtn" style="display:none;margin-top:10px">📲 我換了手機（或瀏覽器），請老師幫我解鎖</button>
+    <button class="btn wide" id="moveBtn" style="display:none;margin-top:12px">📲 按這裡：我換了手機／瀏覽器<br>請老師幫我解鎖</button>
   </div>
 </div>
 
@@ -1013,7 +1017,7 @@ function checkJoin(){
   if(a && !sidOk(a)) msg = "學號只能是數字或英文字母（4～12 個字）。";
   else if(a && b && a !== b) msg = "兩次輸入的學號不一樣，請再檢查一次。";
   m.textContent = msg;
-  if(S.moveReq && S.moveReq.sid !== a){ $("moveBtn").style.display = "none"; }
+  if(S.moveReq && S.moveReq.sid !== a){ $("moveBtn").style.display = "none"; $("joinBtn").style.display = ""; S.moveReq = null; }
   const ok = sidOk(a) && a === b && !!S.avatar;
   $("joinBtn").disabled = !ok;
   return ok;
@@ -1038,6 +1042,8 @@ function studentJoin(){
     else if(/permission/i.test(String((e && (e.code || e.message)) || ""))){
       fail("這個學號已經在別的手機登入了。如果你剛剛換了手機或瀏覽器，請按下面的按鈕；如果不是你，請舉手告訴老師。");
       S.moveReq = { classId:c, sid:sid }; $("moveBtn").style.display = ""; $("moveBtn").disabled = false;
+      $("joinBtn").style.display = "none";   // 把「開始」藏起來，只留下大大的橘色解鎖按鈕
+      setTimeout(() => { try{ $("moveBtn").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){} }, 50);
     }
     else fail("連線失敗，請再試一次。");
   });
@@ -1050,16 +1056,18 @@ function requestMove(){
   db.ref(base + "/moves/" + r.sid).set({ uid:uid, avatar:S.avatar || "🙂", at:TS }).then(() => {
     $("moveBtn").style.display = "none"; $("joinBtn").disabled = true;
     $("joinMsg").textContent = "✅ 已送出！請舉手跟老師說你的學號，老師按「同意」後，這裡會自動接著做，之前寫過的不用重寫。⏳";
+    try{ $("joinMsg").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){}
     const pref = db.ref(base + "/players/" + uid);
     const h = pref.on("value", s => {
       const v = s.val();
       if(v && v.avatar && v.sid === r.sid){
         pref.off("value", h); S.moveReq = null;
         S.session = { classId:r.classId, token:uid, sid:r.sid }; lsSet(LS_KEY, S.session);
+        $("joinBtn").style.display = "";
         studentAttach();
       }
     }, () => {});
-  }, () => { $("moveBtn").disabled = false; $("joinMsg").textContent = "送出失敗，請再按一次，或舉手告訴老師。"; });
+  }, () => { $("moveBtn").disabled = false; $("joinMsg").textContent = "送出失敗，請再按一次，或舉手告訴老師。"; try{ $("moveBtn").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){} });
 }
 
 function studentAttach(){
@@ -1091,6 +1099,7 @@ function studentLeave(msg){
   if(S.ref){ S.ref.child("stats").off(); S.ref.child("state").off(); }
   try{ localStorage.removeItem(LS_KEY); }catch(e){}
   S.session = null; S.me = null; S.meRef = null; S.ref = null; S.kind = null;
+  $("joinBtn").style.display = ""; $("moveBtn").style.display = "none"; S.moveReq = null;
   showView("s-join"); checkJoin(); $("joinMsg").textContent = msg || "";
 }
 function showView(id){ S.view = id; show(id); }
