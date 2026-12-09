@@ -354,7 +354,7 @@ const STAGES = [
     <div class="avgrid" id="avGrid"></div>
     <button class="btn wide" id="joinBtn" disabled>開始</button>
     <div class="msg" id="joinMsg"></div>
-    <button class="btn wide" id="moveBtn" style="display:none;margin-top:12px">📲 按這裡：我換了手機／瀏覽器<br>請老師幫我解鎖</button>
+    <button class="btn wide" id="moveBtn" style="display:none;margin-top:12px">📲 按這裡：我之前做過了（或換了手機）<br>接續我上次的進度</button>
   </div>
 </div>
 
@@ -449,6 +449,7 @@ const STAGES = [
       <div class="qtext">做得好！先等一下，<br>老師講完再繼續</div>
       <div class="qhint" id="pScore"></div>
       <div class="qhint">老師開放下半場後，這個畫面會自動跳到下一關，不用重新整理。</div>
+      <div class="note-ok" style="text-align:left">📌 今天沒有做到下半場也沒關係！<b>下次上課再掃一次 QR Code，輸入同一個學號</b>，就會從這裡接著做，前面寫過的都還在。</div>
       <div class="note-warn" style="text-align:left">⚠️ 等一下的「後測」會算成績！上課時請認真聽，下半場好好作答。</div>
     </div>
     <div class="box">
@@ -545,6 +546,7 @@ const STAGES = [
     <span class="sp"></span>
     <button class="btn ghost" id="qrBtn">隱藏 QR Code</button>
     <button class="btn ghost" id="avBtn">樓梯只顯示人數</button>
+    <button class="btn ghost" id="autoMoveBtn">自動同意接續：關</button>
     <button class="btn ghost" id="switchBtn">↩ 換班級</button>
     <button class="btn ghost" id="clearBtn">清空本班作答</button>
   </div>
@@ -641,7 +643,7 @@ function boot(){
 /* ══════════════════════════════════════════════
    教師投影幕端
    ══════════════════════════════════════════════ */
-const H = { classId:null, ref:null, players:{}, roster:{}, moves:{}, moveErr:{}, half:1, clearArmed:false, tab:"pStairs", lastStats:"" };
+const H = { autoMove:false, approving:{}, classId:null, ref:null, players:{}, roster:{}, moves:{}, moveErr:{}, half:1, clearArmed:false, tab:"pStairs", lastStats:"" };
 
 function hostBoot(){
   document.body.classList.add("host");
@@ -670,6 +672,12 @@ function hostBoot(){
       H.clearArmed = false; $("clearBtn").textContent = "清空本班作答";
       if(H.ref) H.ref.update({ players:null, sids:null, moves:null, stats:null, state:{ half:1 } });   // 名單不會被清掉
     }
+  };
+  $("autoMoveBtn").onclick = () => {
+    H.autoMove = !H.autoMove;
+    $("autoMoveBtn").textContent = "自動同意接續：" + (H.autoMove ? "開" : "關");
+    $("autoMoveBtn").classList.toggle("sel", H.autoMove);
+    renderMoves();
   };
   $("rosterSave").onclick = saveRoster;
   show("h-gate");
@@ -712,9 +720,14 @@ function renderMoves(){
   bar.innerHTML = "";
   const list = Object.keys(H.moves || {}).sort();
   bar.classList.toggle("on", list.length > 0);
+  if(H.autoMove){ list.forEach(sid => { if(!H.moveErr[sid]) approveMove(sid); }); }   // 自動同意：學生上週做過、這週換了瀏覽器也能直接接續
+  else if(list.length >= 2){
+    const all = el("div", "mv"), b = el("button", "btn", "✅ 全部同意（" + list.length + " 位）");
+    b.onclick = () => list.forEach(approveMove); all.appendChild(b); bar.appendChild(all);
+  }
   list.forEach(sid => {
     const m = H.moves[sid] || {}, row = el("div", "mv");
-    row.appendChild(el("span", "", "📲 學號 " + sid + "（" + (m.avatar || "?") + "）申請換手機：請確認是本人舉手再按同意"));
+    row.appendChild(el("span", "", "📲 學號 " + sid + "（" + (m.avatar || "?") + "）申請接續進度（上次做過或換了手機）：確認是本人再按同意"));
     const ok = el("button", "btn", "✅ 同意"); ok.onclick = () => approveMove(sid); row.appendChild(ok);
     const no = el("button", "btn ghost", "✖ 不同意"); no.onclick = () => { if(H.ref) H.ref.child("moves/" + sid).remove(); }; row.appendChild(no);
     if(H.moveErr[sid]) row.appendChild(el("span", "mverr", H.moveErr[sid]));
@@ -723,8 +736,9 @@ function renderMoves(){
 }
 function approveMove(sid){
   const ref = H.ref, m = (H.moves || {})[sid];
-  if(!ref || !m || !m.uid) return;
-  const err = t => { H.moveErr[sid] = t; renderMoves(); };
+  if(!ref || !m || !m.uid || H.approving[sid]) return;
+  H.approving[sid] = true;
+  const err = t => { delete H.approving[sid]; H.moveErr[sid] = t; renderMoves(); };
   ref.child("sids/" + sid).once("value").then(s => {
     const oldUid = s.val(), cur = H.players[m.uid];
     if(cur && cur.sid && cur.sid !== sid){ err("這支新手機已經用學號 " + cur.sid + " 登入過，不能再換成這個學號。"); return; }
@@ -734,7 +748,7 @@ function approveMove(sid){
     const u = {};
     if(oldUid && oldUid !== m.uid) u["players/" + oldUid] = null;
     u["players/" + m.uid] = rec; u["sids/" + sid] = m.uid; u["moves/" + sid] = null;
-    return ref.update(u).then(() => { delete H.moveErr[sid]; renderMoves(); });
+    return ref.update(u).then(() => { delete H.approving[sid]; delete H.moveErr[sid]; renderMoves(); });
   }).catch(e => err("沒有成功（" + ((e && (e.code || e.message)) || "") + "），請再按一次。"));
 }
 function renderHalf(){
@@ -1039,7 +1053,7 @@ function studentJoin(){
   }, e => {
     if(e && e.code === "other-sid") fail("這支手機已經用別的學號登入過了，請舉手告訴老師。");
     else if(/permission/i.test(String((e && (e.code || e.message)) || ""))){
-      fail("這個學號已經在別的手機登入了。如果你剛剛換了手機或瀏覽器，請按下面的按鈕；如果不是你，請舉手告訴老師。");
+      fail("這個學號之前已經登入過了。如果是你自己上次做過、或換了手機／瀏覽器，請按下面的橘色按鈕接續進度；如果不是你，請舉手告訴老師。");
       S.moveReq = { classId:c, sid:sid }; $("moveBtn").style.display = ""; $("moveBtn").disabled = false;
       $("joinBtn").style.display = "none";   // 把「開始」藏起來，只留下大大的橘色解鎖按鈕
       setTimeout(() => { try{ $("moveBtn").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){} }, 50);
@@ -1054,7 +1068,7 @@ function requestMove(){
   $("moveBtn").disabled = true; $("joinMsg").textContent = "送出中…";
   db.ref(base + "/moves/" + r.sid).set({ uid:uid, avatar:S.avatar || "🙂", at:TS }).then(() => {
     $("moveBtn").style.display = "none"; $("joinBtn").disabled = true;
-    $("joinMsg").textContent = "✅ 已送出！請舉手跟老師說你的學號，老師按「同意」後，這裡會自動接著做，之前寫過的不用重寫。⏳";
+    $("joinMsg").textContent = "✅ 已送出！老師同意後，這裡會自動接著上次的進度，之前寫過的不用重寫。如果等了一下還沒動，請舉手跟老師說你的學號。⏳";
     try{ $("joinMsg").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){}
     const pref = db.ref(base + "/players/" + uid);
     const h = pref.on("value", s => {
