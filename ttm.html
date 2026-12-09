@@ -31,6 +31,8 @@ const TEACHER_EMAIL = "qwe0925006207@hcvs.ptc.edu.tw";
 
 /* ④ 班級（名稱不可包含 . $ # [ ] /）；第一個固定是測試班 */
 const CLASSES = ["測試班", "餐管三甲", "餐管三乙", "進觀三甲"];
+/* ⑤ 用「姓名」登入的班級（學生不熟學號）：輸入一次完整中文姓名即可；成績表用名單把姓名對回學號 */
+const NAME_CLASSES = ["進觀三甲"];
 
 const AVATARS = [
   "🌱","🌿","🌻","🌊","🐚","🦀","🐢","🐬","🦌","🦅",
@@ -342,14 +344,14 @@ const STAGES = [
 <div class="view" id="s-join">
   <div class="card">
     <h1 class="t">🪜 我的改變走到哪一步？</h1>
-    <div class="sub">健康與生活｜輸入學號、選一個頭像就能開始。</div>
+    <div class="sub" id="joinSub">健康與生活｜輸入學號、選一個頭像就能開始。</div>
     <label class="f">班級</label>
     <select id="selClass"></select>
-    <label class="f">學號</label>
+    <label class="f" id="lblSid">學號</label>
     <input type="text" class="sid" id="inpSid" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="請輸入學號">
-    <label class="f">再輸入一次學號</label>
+    <label class="f" id="lblSid2">再輸入一次學號</label>
     <input type="text" class="sid" id="inpSid2" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="再輸入一次">
-    <div class="redwarn">⚠️ 請確認學號打對！打錯的話老師找不到你，這次測驗就沒有分數。</div>
+    <div class="redwarn" id="sidWarn">⚠️ 請確認學號打對！打錯的話老師找不到你，這次測驗就沒有分數。</div>
     <label class="f">選一個頭像（會出現在投影幕的樓梯上）</label>
     <div class="avgrid" id="avGrid"></div>
     <button class="btn wide" id="joinBtn" disabled>開始</button>
@@ -449,7 +451,7 @@ const STAGES = [
       <div class="qtext">做得好！先等一下，<br>老師講完再繼續</div>
       <div class="qhint" id="pScore"></div>
       <div class="qhint">老師開放下半場後，這個畫面會自動跳到下一關，不用重新整理。</div>
-      <div class="note-ok" style="text-align:left">📌 今天沒有做到下半場也沒關係！<b>下次上課再掃一次 QR Code，輸入同一個學號</b>，就會從這裡接著做，前面寫過的都還在。</div>
+      <div class="note-ok" style="text-align:left">📌 今天沒有做到下半場也沒關係！<b>下次上課再掃一次 QR Code，輸入跟今天一樣的<span class="id-word">學號</span></b>，就會從這裡接著做，前面寫過的都還在。</div>
       <div class="note-warn" style="text-align:left">⚠️ 等一下的「後測」會算成績！上課時請認真聽，下半場好好作答。</div>
     </div>
     <div class="box">
@@ -598,6 +600,18 @@ function pct(a, b){ return b ? Math.round(a / b * 100) : 0; }
 function validStage(s){ s = Number(s); return s >= 1 && s <= 5 ? s : 0; }
 function cleanSid(s){ return String(s || "").replace(/[\s　]/g, "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).toUpperCase(); }
 function sidOk(s){ return /^[0-9A-Z]{4,12}$/.test(s); }
+/* 姓名登入：資料庫的 key 只能放英數字，所以每個中文字轉成 3 碼英數（例如 王小明 → 3 個字 9 碼），最多 4 個字 */
+function isNameClass(c){ return NAME_CLASSES.indexOf(c) >= 0; }
+function cleanName(s){ return String(s || "").replace(/[\s　·．.・]/g, ""); }
+function nameOk(n){ return /^[\u3400-\u9fff]{2,4}$/.test(n); }
+function encName(n){ return Array.from(n).map(ch => ch.codePointAt(0).toString(36).toUpperCase().padStart(3, "0")).join(""); }
+function decName(k){
+  k = String(k || ""); if(!/^[0-9A-Z]{6,12}$/.test(k) || k.length % 3) return null;
+  let out = "";
+  for(let i = 0; i < k.length; i += 3){ const cp = parseInt(k.slice(i, i + 3), 36); if(!(cp >= 0x3400 && cp <= 0x9fff)) return null; out += String.fromCodePoint(cp); }
+  return out;
+}
+function idText(k){ const n = decName(k); return n ? "姓名 " + n : "學號 " + k; }
 function list(players){ return Object.keys(players || {}).map(k => Object.assign({ key:k }, players[k])).filter(p => p && p.avatar); }
 function countStages(players){
   const c = [0,0,0,0,0,0]; let done = 0;
@@ -727,7 +741,7 @@ function renderMoves(){
   }
   list.forEach(sid => {
     const m = H.moves[sid] || {}, row = el("div", "mv");
-    row.appendChild(el("span", "", "📲 學號 " + sid + "（" + (m.avatar || "?") + "）申請接續進度（上次做過或換了手機）：確認是本人再按同意"));
+    row.appendChild(el("span", "", "📲 " + idText(sid) + "（" + (m.avatar || "?") + "）申請接續進度（上次做過或換了手機）：確認是本人再按同意"));
     const ok = el("button", "btn", "✅ 同意"); ok.onclick = () => approveMove(sid); row.appendChild(ok);
     const no = el("button", "btn ghost", "✖ 不同意"); no.onclick = () => { if(H.ref) H.ref.child("moves/" + sid).remove(); }; row.appendChild(no);
     if(H.moveErr[sid]) row.appendChild(el("span", "mverr", H.moveErr[sid]));
@@ -741,7 +755,7 @@ function approveMove(sid){
   const err = t => { delete H.approving[sid]; H.moveErr[sid] = t; renderMoves(); };
   ref.child("sids/" + sid).once("value").then(s => {
     const oldUid = s.val(), cur = H.players[m.uid];
-    if(cur && cur.sid && cur.sid !== sid){ err("這支新手機已經用學號 " + cur.sid + " 登入過，不能再換成這個學號。"); return; }
+    if(cur && cur.sid && cur.sid !== sid){ err("這支新手機已經用" + idText(cur.sid) + " 登入過，不能再換成" + idText(sid) + "。"); return; }
     const old = oldUid && oldUid !== m.uid ? H.players[oldUid] : null;
     if(old && old.post && H.half !== 2){ err("這位同學已經交了後測，請先按「開放下半場」再按同意。"); return; }
     const rec = old ? Object.assign({}, old, { sid:sid }) : { sid:sid, avatar:m.avatar || "🙂", joinedAt:TS };
@@ -899,9 +913,12 @@ function renderNext(ps){
 
 /* 成績表：學號對名單；名單找不到的學號標紅；名單上沒參加的列在最後 */
 function scoreRows(ps){
-  const rows = [], seen = {};
+  const rows = [], seen = {}, byName = {};
+  Object.keys(H.roster).forEach(k => { byName[cleanName(H.roster[k])] = k; });
   ps.forEach(p => {
-    const sid = String(p.sid || ""), name = H.roster[sid];
+    let sid = String(p.sid || ""), name = H.roster[sid];
+    const typed = decName(sid);   // 用姓名登入的同學：用名單把姓名對回學號
+    if(typed && !name){ if(byName[typed]){ sid = byName[typed]; name = H.roster[sid]; } else { sid = "（" + typed + "）"; } }
     seen[sid] = true;
     const a = p.pre ? scoreOf(p.pre) : null, b = p.post ? scoreOf(p.post) : null;
     const va = p.pre && p.pre.v ? avg(VIEWS.map((_, i) => Number(p.pre.v["v" + i])).filter(x => x >= 1)) : null;
@@ -919,7 +936,7 @@ function renderScores(ps){
   const tools = el("div", "tools2");
   const dl = el("button", "btn", "⬇ 下載成績 CSV（Excel／Google 試算表可開）"); dl.onclick = exportCSV; tools.appendChild(dl);
   const rows = scoreRows(ps), miss = rows.filter(r => !r.absent && r.missing).length;
-  if(miss) tools.appendChild(el("span", "errmsg", "⚠️ 有 " + miss + " 個學號在名單裡找不到（紅色那幾列），可能是學號打錯或名單還沒貼。"));
+  if(miss) tools.appendChild(el("span", "errmsg", "⚠️ 有 " + miss + " 位在名單裡找不到（紅色那幾列），可能是學號或姓名打錯、名單還沒貼。括號裡是學生自己打的姓名。"));
   if(!Object.keys(H.roster).length) tools.appendChild(el("span", "errmsg", "還沒有名單：請到「名單 🔒」分頁貼上。"));
   box.appendChild(tools);
   const tb = el("table", "sc"), hd = el("tr");
@@ -941,7 +958,7 @@ function exportCSV(){
   const out = [["班級","學號","姓名","階段","前測答對","後測答對","進步","想法平均(前)","想法平均(後)","信心","備註"]];
   rows.forEach(r => out.push(r.absent ? [H.classId, r.sid, r.name, "", "", "", "", "", "", "", "未參加"] :
     [H.classId, r.sid, r.name, r.stage ? r.stage + " " + STAGES[r.stage].name : "", r.pre == null ? "" : r.pre, r.post == null ? "" : r.post,
-     r.gain == null ? "" : r.gain, r.va == null ? "" : r.va.toFixed(1), r.vb == null ? "" : r.vb.toFixed(1), r.conf || "", r.missing ? "名單找不到這個學號" : ""]));
+     r.gain == null ? "" : r.gain, r.va == null ? "" : r.va.toFixed(1), r.vb == null ? "" : r.vb.toFixed(1), r.conf || "", r.missing ? "名單找不到（學號或姓名打錯）" : ""]));
   const cell = v => { const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const csv = "﻿" + out.map(r => r.map(cell).join(",")).join("\r\n");
   const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2,"0") + String(d.getDate()).padStart(2,"0");
@@ -1001,7 +1018,8 @@ function studentBoot(){
     b.onclick = () => { S.avatar = a; grid.querySelectorAll("button").forEach(x => x.classList.toggle("sel", x === b)); checkJoin(); };
     grid.appendChild(b);
   });
-  $("inpSid").oninput = checkJoin; $("inpSid2").oninput = checkJoin; sel.onchange = checkJoin;
+  $("inpSid").oninput = checkJoin; $("inpSid2").oninput = checkJoin; sel.onchange = () => { setJoinMode(); checkJoin(); };
+  setJoinMode();
   $("joinBtn").onclick = studentJoin;
   $("moveBtn").onclick = requestMove;
   $("inpGoal").oninput = () => { $("goalBtn").disabled = !$("inpGoal").value.trim(); };
@@ -1024,20 +1042,44 @@ function studentBoot(){
   }else showView("s-join");
 }
 
+/* 進觀三甲：只要輸入一次完整姓名；其他班：學號輸入兩次 */
+function setJoinMode(){
+  const nm = isNameClass($("selClass").value);
+  $("joinSub").textContent = nm ? "健康與生活｜輸入你的完整姓名、選一個頭像就能開始。" : "健康與生活｜輸入學號、選一個頭像就能開始。";
+  $("lblSid").textContent = nm ? "你的完整姓名（姓＋名）" : "學號";
+  $("inpSid").placeholder = nm ? "例如：王小明" : "請輸入學號";
+  $("inpSid").setAttribute("inputmode", nm ? "text" : "numeric");
+  $("inpSid").maxLength = nm ? 8 : 12;
+  $("lblSid2").style.display = nm ? "none" : ""; $("inpSid2").style.display = nm ? "none" : "";
+  $("sidWarn").textContent = nm ? "⚠️ 一定要輸入完整的姓名（姓＋名，例如：王小明），不要只寫名字、綽號或英文名！寫不完整老師就不知道是誰，這次測驗就沒有分數。"
+                                : "⚠️ 請確認學號打對！打錯的話老師找不到你，這次測驗就沒有分數。";
+  document.querySelectorAll(".id-word").forEach(e => e.textContent = nm ? "姓名" : "學號");
+}
+function joinKey(){
+  if(isNameClass($("selClass").value)){
+    const n = cleanName($("inpSid").value);
+    if(!n) return { key:"", msg:"" };
+    if(nameOk(n)) return { key:encName(n), msg:"" };
+    const id = cleanSid(n);
+    if(/^[0-9]{4,12}$/.test(id)) return { key:id, msg:"" };   // 記得學號的人打學號也可以
+    return { key:"", msg:n.length > 4 ? "姓名最多 4 個字。如果你的名字比較長，請改輸入學號，或舉手問老師。" : "請輸入完整的中文姓名（2～4 個字），例如：王小明。" };
+  }
+  const a = cleanSid($("inpSid").value), b = cleanSid($("inpSid2").value);
+  if(a && !sidOk(a)) return { key:"", msg:"學號只能是數字或英文字母（4～12 個字）。" };
+  if(a && b && a !== b) return { key:"", msg:"兩次輸入的學號不一樣，請再檢查一次。" };
+  return { key:(a && a === b && sidOk(a)) ? a : "", msg:"" };
+}
 function checkJoin(){
-  const a = cleanSid($("inpSid").value), b = cleanSid($("inpSid2").value), m = $("joinMsg");
-  let msg = "";
-  if(a && !sidOk(a)) msg = "學號只能是數字或英文字母（4～12 個字）。";
-  else if(a && b && a !== b) msg = "兩次輸入的學號不一樣，請再檢查一次。";
-  m.textContent = msg;
+  const j = joinKey(), a = j.key, m = $("joinMsg");
+  m.textContent = j.msg;
   if(S.moveReq && S.moveReq.sid !== a){ $("moveBtn").style.display = "none"; $("joinBtn").style.display = ""; S.moveReq = null; }
-  const ok = sidOk(a) && a === b && !!S.avatar;
+  const ok = !!a && !!S.avatar;
   $("joinBtn").disabled = !ok;
   return ok;
 }
 function studentJoin(){
   if(!checkJoin()) return;
-  const c = $("selClass").value, sid = cleanSid($("inpSid").value), uid = S.uid, base = DB_ROOT + "/" + c;
+  const c = $("selClass").value, sid = joinKey().key, uid = S.uid, base = DB_ROOT + "/" + c, w = isNameClass(c) ? "名字" : "學號";
   $("joinBtn").disabled = true; $("joinMsg").textContent = "連線中…";
   const fail = msg => { $("joinMsg").textContent = msg; $("joinBtn").disabled = false; };
   /* 先「佔住」這個學號：同一個學號只能在一支手機上作答 */
@@ -1051,9 +1093,9 @@ function studentJoin(){
     S.session = { classId:c, token:uid, sid:sid }; lsSet(LS_KEY, S.session);
     studentAttach();
   }, e => {
-    if(e && e.code === "other-sid") fail("這支手機已經用別的學號登入過了，請舉手告訴老師。");
+    if(e && e.code === "other-sid") fail("這支手機已經用別的" + w + "登入過了，請舉手告訴老師。");
     else if(/permission/i.test(String((e && (e.code || e.message)) || ""))){
-      fail("這個學號之前已經登入過了。如果是你自己上次做過、或換了手機／瀏覽器，請按下面的橘色按鈕接續進度；如果不是你，請舉手告訴老師。");
+      fail("這個" + w + "之前已經登入過了。如果是你自己上次做過、或換了手機／瀏覽器，請按下面的橘色按鈕接續進度；如果不是你，請舉手告訴老師。");
       S.moveReq = { classId:c, sid:sid }; $("moveBtn").style.display = ""; $("moveBtn").disabled = false;
       $("joinBtn").style.display = "none";   // 把「開始」藏起來，只留下大大的橘色解鎖按鈕
       setTimeout(() => { try{ $("moveBtn").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){} }, 50);
@@ -1068,7 +1110,7 @@ function requestMove(){
   $("moveBtn").disabled = true; $("joinMsg").textContent = "送出中…";
   db.ref(base + "/moves/" + r.sid).set({ uid:uid, avatar:S.avatar || "🙂", at:TS }).then(() => {
     $("moveBtn").style.display = "none"; $("joinBtn").disabled = true;
-    $("joinMsg").textContent = "✅ 已送出！老師同意後，這裡會自動接著上次的進度，之前寫過的不用重寫。如果等了一下還沒動，請舉手跟老師說你的學號。⏳";
+    $("joinMsg").textContent = "✅ 已送出！老師同意後，這裡會自動接著上次的進度，之前寫過的不用重寫。如果等了一下還沒動，請舉手跟老師說你的名字。⏳";
     try{ $("joinMsg").scrollIntoView({ behavior:"smooth", block:"center" }); }catch(e){}
     const pref = db.ref(base + "/players/" + uid);
     const h = pref.on("value", s => {
@@ -1092,10 +1134,10 @@ function studentAttach(){
   let first = true;
   S.meRef.on("value", s => {
     const v = s.val();
-    if(!v || !v.avatar){ studentLeave("老師已清空作答資料，請重新輸入學號加入。"); return; }
+    if(!v || !v.avatar){ studentLeave("老師已清空作答資料，請重新登入。"); return; }
     S.me = v;
     document.querySelectorAll(".me-av").forEach(e => e.textContent = v.avatar);
-    document.querySelectorAll(".me-sid").forEach(e => e.textContent = "學號 " + v.sid);
+    document.querySelectorAll(".me-sid").forEach(e => e.textContent = idText(v.sid));
     if(first){ first = false; route(); } else renderLive();
   });
   S.ref.child("stats").on("value", s => { S.stats = s.val(); renderLive(); }, () => { S.stats = null; });
