@@ -1074,11 +1074,20 @@ function checkJoin(){
   m.textContent = j.msg;
   if(S.moveReq && S.moveReq.sid !== a){ $("moveBtn").style.display = "none"; $("joinBtn").style.display = ""; S.moveReq = null; }
   const ok = !!a && !!S.avatar;
+  if(S.confirmKey && S.confirmKey !== a){ S.confirmKey = null; $("joinBtn").textContent = "開始"; }
   $("joinBtn").disabled = !ok;
   return ok;
 }
 function studentJoin(){
   if(!checkJoin()) return;
+  const nmKey = joinKey().key, typed = decName(nmKey);
+  if(isNameClass($("selClass").value) && typed && S.confirmKey !== nmKey){   // 用姓名登入：先請學生再確認一次是完整姓名
+    S.confirmKey = nmKey;
+    $("joinBtn").textContent = "✅ 我是「" + typed + "」，沒打錯，開始";
+    $("joinMsg").textContent = "請再看一次：「" + typed + "」是你的完整姓名嗎（有寫姓）？" + (typed.length === 2 ? "只有 2 個字，請確認不是只寫名字。" : "") + "沒問題就再按一次上面的按鈕。";
+    return;
+  }
+  S.confirmKey = null; $("joinBtn").textContent = "開始";
   const c = $("selClass").value, sid = joinKey().key, uid = S.uid, base = DB_ROOT + "/" + c, w = isNameClass(c) ? "名字" : "學號";
   $("joinBtn").disabled = true; $("joinMsg").textContent = "連線中…";
   const fail = msg => { $("joinMsg").textContent = msg; $("joinBtn").disabled = false; };
